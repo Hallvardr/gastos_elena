@@ -1,0 +1,203 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Gastos</title>
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="icon-180.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Gastos">
+<meta name="theme-color" content="#E4F0FB">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap">
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#E4F0FB;color:#1F2421;font-family:Inter,system-ui,sans-serif}
+#app{max-width:430px;margin:0 auto;min-height:100dvh;padding:calc(20px + env(safe-area-inset-top)) 20px calc(20px + env(safe-area-inset-bottom));display:flex;flex-direction:column;gap:16px}
+.top{display:flex;align-items:center;justify-content:space-between;min-height:44px;gap:12px}
+h1{margin:0;font-size:24px;font-weight:700}h2{margin:0;font-size:16px}
+button{font-family:inherit}
+.btn{min-height:44px;padding:0 20px;border-radius:12px;border:0;background:#1F2421;color:#fff;font-weight:600;font-size:15px;display:flex;align-items:center;justify-content:center;gap:8px;cursor:pointer}
+.btn.o{background:#fff;color:#1F2421;border:1.5px solid #CFCBC1}
+.btn:disabled{opacity:.45;cursor:default}
+.icon{width:44px;height:44px;border-radius:12px;border:1.5px solid #CFCBC1;background:#fff;display:flex;align-items:center;justify-content:center;cursor:pointer;color:#1F2421}
+.card{background:#fff;border:1px solid #E2DED4;border-radius:16px}
+.mut{color:#5F6661}.ca{color:#0B6B5D}.cb{color:#B8470F}
+.err{color:#B3261E;font-size:14px;margin:0;min-height:1em}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:12px;align-content:start;flex:1}
+.col{display:flex;flex-direction:column;gap:8px;min-width:0}
+.ch{border-radius:14px;padding:8px 8px 8px 12px;display:flex;align-items:center;justify-content:space-between;min-height:52px}
+.ch.a{background:#E3F1EE}.ch.b{background:#FBEBDD}
+.ch .icon{width:36px;height:36px}
+.ent{padding:10px;display:flex;flex-direction:column;gap:4px;font-size:12px}
+.ent .n{font-size:13px;font-weight:600;overflow-wrap:anywhere}
+.row{display:flex;justify-content:space-between;gap:6px}
+label{font-size:13px;font-weight:600;display:block;margin:12px 0 6px}
+input{width:100%;min-height:52px;border-radius:12px;border:1.5px solid #CFCBC1;background:#fff;padding:0 14px;font:500 16px Inter,sans-serif;color:#1F2421}
+button:focus-visible,input:focus-visible{outline:3px solid #1F5FBF;outline-offset:2px}
+.pad{padding:16px}
+.seg{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.seg input{position:absolute;opacity:0;width:1px;height:1px}
+.seg span{min-height:44px;border-radius:12px;background:#fff;border:1.5px solid #CFCBC1;font-weight:600;display:flex;align-items:center;justify-content:center;cursor:pointer}
+.seg input:checked+span{background:#1F2421;color:#fff;border-color:#1F2421}
+.seg input:focus-visible+span{outline:3px solid #1F5FBF;outline-offset:2px}
+dialog{border:0;border-radius:20px 20px 0 0;padding:20px 20px calc(20px + env(safe-area-inset-bottom));width:100%;max-width:430px;margin:auto auto 0;background:#fff;color:#1F2421}
+dialog::backdrop{background:rgba(31,36,33,.45)}
+.pay{padding:14px;display:flex;flex-direction:column;gap:10px}
+.pay .g{display:grid;grid-template-columns:1fr 1fr;gap:12px;border-top:1px solid #E2DED4;padding-top:10px;font-size:12px}
+.pay .g>div{display:flex;flex-direction:column;gap:6px}
+</style>
+</head>
+<body>
+<main id="app"></main>
+<dialog id="sheet"></dialog>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
+<script>
+/* 1) Pega aquí la configuración de tu proyecto de Firebase (ver LEEME.md) */
+const firebaseConfig = {
+  apiKey: "PEGA_AQUI",
+  authDomain: "PEGA_AQUI",
+  projectId: "PEGA_AQUI",
+  appId: "PEGA_AQUI"
+};
+
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const eur = n => new Intl.NumberFormat('es-ES', {style:'currency', currency:'EUR'}).format(n);
+const fd = (d, y) => new Date(d + 'T12:00:00').toLocaleDateString('es-ES', y ? {day:'numeric', month:'short', year:'numeric'} : {day:'numeric', month:'short'});
+const today = () => new Date(Date.now() - new Date().getTimezoneOffset() * 6e4).toISOString().slice(0, 10);
+const ICON_PLUS = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>';
+const ICON_BACK = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>';
+const ICON_CLOCK = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>';
+
+let S = {code: null, side: null, group: null, exp: [], pay: [], view: 'main', err: '', unsub: []};
+try { const k = JSON.parse(localStorage.getItem('gastos') || '{}'); S.code = k.code || null; S.side = k.side || null; } catch (e) {}
+const save = () => { try { localStorage.setItem('gastos', JSON.stringify({code: S.code, side: S.side})); } catch (e) {} };
+
+let db, auth, TS;
+if (firebaseConfig.apiKey === 'PEGA_AQUI') {
+  $('#app').innerHTML = '<h1>Gastos</h1><p class="err">Falta la configuración de Firebase. Abre index.html y pega tus datos (ver LEEME.md).</p>';
+} else {
+  firebase.initializeApp(firebaseConfig);
+  auth = firebase.auth(); db = firebase.firestore(); TS = firebase.firestore.FieldValue.serverTimestamp;
+  db.enablePersistence({synchronizeTabs: true}).catch(() => {});
+  auth.signInAnonymously().then(() => { if (S.code) listen(); render(); })
+    .catch(() => { S.err = 'No se pudo conectar. Revisa tu conexión.'; render(); });
+}
+
+const grp = () => db.collection('groups').doc(S.code);
+function listen() {
+  S.unsub.forEach(f => f());
+  S.unsub = [
+    grp().onSnapshot(d => { S.group = d.data() || null; render(); }),
+    grp().collection('expenses').orderBy('date').onSnapshot(q => { S.exp = q.docs.map(d => ({id: d.id, ...d.data()})); render(); }),
+    grp().collection('payments').orderBy('paidAt', 'desc').onSnapshot(q => { S.pay = q.docs.map(d => ({id: d.id, ...d.data()})); render(); })
+  ];
+}
+
+const nm = (s, g = S.group) => (g && g.names && g.names[s]) || (s === 'a' ? 'Persona 1' : 'Pareja');
+function totals(list = S.exp) {
+  const a = list.filter(e => e.user === 'a').reduce((t, e) => t + e.amount, 0);
+  const b = list.filter(e => e.user === 'b').reduce((t, e) => t + e.amount, 0);
+  const d = Math.round((a - b) * 50) / 100;
+  return {a, b, amt: Math.abs(d), cred: d >= 0 ? 'a' : 'b', debtor: d >= 0 ? 'b' : 'a'};
+}
+const cls = s => s === 'a' ? 'ca' : 'cb';
+
+function entry(e) {
+  return `<div class="card ent"><div class="n">${esc(e.item)}</div><div class="row"><span class="mut">${fd(e.date)}</span><b>${eur(e.amount)}</b></div></div>`;
+}
+function column(s) {
+  const l = S.exp.filter(e => e.user === s), t = totals();
+  return `<div class="col"><div class="ch ${s}"><div><div class="${cls(s)}" style="font-size:15px;font-weight:700">${esc(nm(s))}</div><div class="${cls(s)}" style="font-size:12px">${eur(t[s])} total</div></div>
+  <button class="icon ${cls(s)}" data-act="add" data-side="${s}" aria-label="Añadir gasto de ${esc(nm(s))}">${ICON_PLUS}</button></div>
+  ${l.length ? l.map(entry).join('') : '<p class="mut" style="font-size:12px;margin:4px 2px">Sin gastos todavía</p>'}</div>`;
+}
+function mainView() {
+  const t = totals(), g = S.group;
+  const owed = t.amt === 0 ? 'Estáis en paz' : `<span class="${cls(t.debtor)}">${esc(nm(t.debtor))}</span> debe a <span class="${cls(t.cred)}">${esc(nm(t.cred))}</span>`;
+  const invite = g && !(g.names && g.names.b) ? `<div class="card pad"><div style="font-size:13px;font-weight:600">Invita a tu pareja</div><p class="mut" style="font-size:13px;margin:4px 0 10px">Pídele que elija «Unirme con un código» e introduzca este código:</p><div class="row" style="align-items:center"><b style="font-size:20px;letter-spacing:.08em">${esc(S.code)}</b><button class="btn o" data-act="copy">Copiar</button></div></div>` : '';
+  return `<div class="top"><h1>Gastos</h1><button class="btn" data-act="pagar" ${S.exp.length ? '' : 'disabled'}>Pagar</button></div>
+  <div class="card pad row" style="align-items:center"><div><div class="mut" style="font-size:12px">Deuda actual</div><div style="font-size:18px;font-weight:700;margin-top:2px">${owed}</div><div class="mut" style="font-size:12px;margin-top:2px">A partes iguales · ${S.exp.length} ${S.exp.length === 1 ? 'gasto' : 'gastos'}</div></div><div style="font-size:28px;font-weight:700">${eur(t.amt)}</div></div>
+  ${invite}<div class="grid">${column('a')}${column('b')}</div>
+  <button class="btn o" data-act="hist">${ICON_CLOCK} Historial</button>`;
+}
+function histView() {
+  const cards = S.pay.map(p => {
+    const dt = p.paidAt && p.paidAt.toDate ? p.paidAt.toDate() : new Date();
+    const d = new Date(dt.getTime() - dt.getTimezoneOffset() * 6e4).toISOString().slice(0, 10);
+    const t = totals(p.entries || []);
+    const title = p.amount > 0 ? `${esc(nm(p.debtor, p))} pagó a ${esc(nm(p.creditor, p))}` : 'Cuentas saldadas';
+    const side = s => `<div><div class="${cls(s)}" style="font-weight:700">${esc(nm(s, p))} · ${eur(t[s])}</div>${(p.entries || []).filter(e => e.user === s).map(e => `<div class="row"><span>${esc(e.item)} <span class="mut">· ${fd(e.date)}</span></span><b>${eur(e.amount)}</b></div>`).join('')}</div>`;
+    return `<div class="card pay"><div class="row" style="align-items:center"><div><div style="font-weight:700;font-size:15px">${title}</div><div class="mut" style="font-size:12px">Deuda pagada el ${fd(d, true)}</div></div><div style="font-size:20px;font-weight:700">${eur(p.amount)}</div></div><div class="g">${side('a')}${side('b')}</div></div>`;
+  }).join('');
+  return `<div class="top"><button class="icon" data-act="back" aria-label="Atrás">${ICON_BACK}</button><h1>Historial</h1><div style="width:44px"></div></div>
+  ${cards || '<p class="mut">Aún no hay deudas pagadas. Cuando pulses «Pagar», aparecerán aquí.</p>'}`;
+}
+function setupView() {
+  return `<h1>Gastos</h1><p class="mut" style="margin:0">Registra gastos compartidos y sincronízalos entre dos móviles.</p>
+  <div class="card pad"><h2>Crear un grupo nuevo</h2><label for="n1">Tu nombre</label><input id="n1" autocomplete="given-name"><div style="height:12px"></div><button class="btn" style="width:100%" data-act="create">Crear grupo</button></div>
+  <div class="card pad"><h2>Unirme con un código</h2><label for="n2">Tu nombre</label><input id="n2" autocomplete="given-name"><label for="c2">Código del grupo</label><input id="c2" autocapitalize="off" autocomplete="off"><div style="height:12px"></div><button class="btn o" style="width:100%" data-act="join">Unirme</button></div>
+  <p class="err" id="err" role="alert">${esc(S.err)}</p>`;
+}
+function render() {
+  if (!db) return;
+  $('#app').innerHTML = !S.code ? setupView() : S.view === 'hist' ? histView() : mainView();
+}
+
+const fail = m => { const e = $('#err'); if (e) e.textContent = m; };
+const acts = {
+  async create() {
+    const name = $('#n1').value.trim(); if (!name) return fail('Escribe tu nombre.');
+    const code = Array.from(crypto.getRandomValues(new Uint8Array(8)), b => 'abcdefghjkmnpqrstuvwxyz23456789'[b % 31]).join('');
+    try { await db.collection('groups').doc(code).set({names: {a: name, b: ''}, createdAt: TS()}); } catch (e) { return fail('No se pudo crear el grupo.'); }
+    Object.assign(S, {code, side: 'a', view: 'main'}); save(); listen(); render();
+  },
+  async join() {
+    const name = $('#n2').value.trim(), code = $('#c2').value.trim().toLowerCase();
+    if (!name || !code) return fail('Escribe tu nombre y el código.');
+    try {
+      const ref = db.collection('groups').doc(code), d = await ref.get();
+      if (!d.exists) return fail('No existe ningún grupo con ese código.');
+      if (d.data().names.b) return fail('Ese grupo ya tiene dos personas.');
+      await ref.update({'names.b': name});
+    } catch (e) { return fail('No se pudo unir al grupo.'); }
+    Object.assign(S, {code, side: 'b', view: 'main'}); save(); listen(); render();
+  },
+  add(b) {
+    const side = b.dataset.side;
+    $('#sheet').innerHTML = `<form id="f" method="dialog"><div class="top"><h1>Añadir gasto</h1><button class="icon" type="button" data-act="close" aria-label="Cerrar">×</button></div>
+    <div class="seg" style="margin-top:12px">${['a', 'b'].map(s => `<label style="margin:0"><input type="radio" name="u" value="${s}" ${s === side ? 'checked' : ''}><span>${esc(nm(s))}</span></label>`).join('')}</div>
+    <label for="i">Nombre del artículo</label><input id="i" required placeholder="ej. Supermercado">
+    <label for="m">Importe (€)</label><input id="m" required inputmode="decimal" placeholder="0,00">
+    <label for="d">Fecha</label><input id="d" type="date" required value="${today()}">
+    <p class="err" id="ferr" role="alert"></p><button class="btn" style="width:100%;min-height:52px">Guardar gasto</button></form>`;
+    $('#sheet').showModal();
+  },
+  close() { $('#sheet').close(); },
+  pagar() {
+    const t = totals(); if (!S.exp.length) return;
+    const msg = t.amt > 0 ? `¿Confirmas que ${nm(t.debtor)} ha pagado ${eur(t.amt)} a ${nm(t.cred)}? Se vaciarán los gastos y quedarán guardados en el historial.` : '¿Marcar las cuentas como saldadas? Se vaciarán los gastos y quedarán en el historial.';
+    if (!confirm(msg)) return;
+    const batch = db.batch();
+    batch.set(grp().collection('payments').doc(), {paidAt: TS(), debtor: t.debtor, creditor: t.cred, amount: t.amt, names: S.group.names, entries: S.exp.map(({user, item, amount, date}) => ({user, item, amount, date}))});
+    S.exp.forEach(e => batch.delete(grp().collection('expenses').doc(e.id)));
+    batch.commit();
+  },
+  hist() { S.view = 'hist'; render(); },
+  back() { S.view = 'main'; render(); },
+  copy(b) { navigator.clipboard && navigator.clipboard.writeText(S.code); b.textContent = 'Copiado'; }
+};
+document.addEventListener('click', e => { const b = e.target.closest('[data-act]'); if (b && acts[b.dataset.act]) acts[b.dataset.act](b); });
+document.addEventListener('submit', e => {
+  if (e.target.id !== 'f') return;
+  const amount = parseFloat($('#m').value.replace(',', '.'));
+  if (!(amount > 0)) { e.preventDefault(); $('#ferr').textContent = 'Introduce un importe mayor que 0.'; return; }
+  grp().collection('expenses').add({user: e.target.u.value, item: $('#i').value.trim(), amount: Math.round(amount * 100) / 100, date: $('#d').value, createdAt: TS()});
+});
+</script>
+</body>
+</html>
